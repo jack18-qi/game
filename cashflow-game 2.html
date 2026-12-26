@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>财务自由之路</title>
+<meta name="claude:search" content="单人人生模拟理财棋盘网页游戏：选小生意或大投资、贷款、在市场卖资产，被动收入超过总支出即获胜，从 20 岁开始经历恋爱和家庭。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e8f1ee;--card:#fff;--ink:#17322c;--line:#9bbab1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10221e;--card:#19332d;--ink:#e6f4ef;--line:#3f6a5f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10221e;--card:#19332d;--ink:#e6f4ef;--line:#3f6a5f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:520px;margin:auto;padding:8px}
+#board{display:grid;grid-template:repeat(7,minmax(0,1fr))/repeat(7,minmax(0,1fr));gap:2px;height:min(96vw,504px)}
+.c{background:var(--card);border:2px solid var(--line);border-top-width:6px;border-radius:5px;font-size:10px;text-align:center;overflow:hidden;line-height:1.25}
+.c i{font-style:normal;display:block;font-size:12px;white-space:nowrap}
+#mid{grid-area:2/2/7/7;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:6px;overflow:auto}
+#die{font-size:48px;line-height:1}
+button{font:inherit;font-weight:700;margin:3px;padding:8px 12px;border-radius:9px;border:2px solid var(--ink);background:var(--ink);color:var(--bg)}
+button.alt{background:transparent;color:var(--ink)}
+button:disabled{opacity:.35}
+#info{display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px}
+.p{background:var(--card);border:2px solid var(--line);border-radius:9px;padding:6px 8px}
+</style>
+</head>
+<body>
+<main>
+<button class="alt" onclick="document.getElementById('rules').showModal()">📖 游戏规则</button>
+<dialog id="rules" style="max-width:min(92vw,440px);max-height:85vh;overflow:auto;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px">
+<h2 style="margin:0">游戏规则</h2>
+<p><b>🏆 获胜：</b>在 60 岁前让“被动收入”超过“总支出”。你从 20 岁开始，每回合长 1 岁。</p>
+<p><b>利息：</b>没花掉的现金，每年得 0.5% 利息。</p>
+<p><b>感情：</b>人生中可能遇到恋爱、结婚。不同的伴侣和选择，会影响你的收入和支出。</p>
+<p><b>被动收入</b>＝房产和生意的月现金流＋全部股票分红。工资不算。</p>
+<p><b>回合：</b>掷骰子前进。经过发薪格时，领取工资＋房产生意现金流−总支出。</p>
+<p><b>机会：</b>选小机会、大机会、股票或收藏品，决定买不买。</p>
+<p><b>股票：</b>每经过 2 次发薪格分红。科技股分红高、价格稳；银行股分红低、价格稳；能源股无分红、大涨大跌。股价每年变动，自己回合可随时点“卖股票”。</p>
+<p><b>收藏品：</b>没有现金流，在藏展格可按原价 3 倍 卖出。</p>
+<p><b>市场：</b>有人收购房产或生意，可卖可留。</p>
+<p><b>事件：</b>消费要付钱；失业格有 40% 概率失业，失业要付一个月支出并停 2 回合；慈善捐工资的 10%，之后 3 回合可掷两颗骰子。</p>
+<p><b>贷款：</b>每借 1000，每月支出＋50，可随时在自己回合还款。钱不够付账时自动贷款。</p>
+<button onclick="this.closest('dialog').close()">知道了</button>
+</dialog>
+<div id="board"><div id="mid"><div id="die">🎲</div><div id="msg" aria-live="polite"></div><div id="btns"></div></div></div>
+<div id="info"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),board=$("board"),msg=$("msg"),btns=$("btns");
+const ICON=["🔴","🔵","🟢","🟡"];
+const JOB=[["教师",3000,2200,2000],["司机",2500,1800,1800],["程序员",5000,4000,3000],["医生",8000,6800,4000],["护士",3500,2600,2200],["销售",4000,3100,2500]];
+// [名称,类别,首付,贷款,每月现金流]
+const SMALL=[["奶茶摊","生意",2000,0,250],["自动售货机","生意",1000,0,120],["单身公寓","房产",3000,17000,200],["车位","房产",2500,6000,150],["网店","生意",3000,0,350]];
+const BIG=[["两居室出租房","房产",8000,42000,700],["社区洗衣店","生意",10000,20000,1100],["临街商铺","房产",15000,60000,1600],["小型公寓楼","房产",25000,150000,2800],["加盟餐厅","生意",20000,40000,2400]];
+const STOCK=[["科技股","股票",1000,0,0,120],["银行股","股票",2000,0,0,100],["能源股","股票",1500,0,0]];
+// 各股票的行情倍数
+const SWING={"科技股":[.9,1,1.1,1.2],"银行股":[.95,1,1.05,1.1],"能源股":[.3,.6,2,3.5]};
+// 当年股价倍数
+let Q={};
+let OLD={};
+const quote=()=>{OLD={...Q};Object.keys(SWING).forEach(k=>Q[k]=rnd(SWING[k]))};
+const board2=()=>`<div class="p"><b>📈 今年股价</b>${STOCK.map(a=>{const k=a[0],now=Math.round(a[2]*Q[k]),d=OLD[k]?now-Math.round(a[2]*OLD[k]):0;return `<br>${k} ${now} <small>（最低 ${Math.round(a[2]*Math.min(...SWING[k]))} / 最高 ${Math.round(a[2]*Math.max(...SWING[k]))}）</small> <span style="color:${d>0?"#d33":d<0?"#1a9c4b":"inherit"}">${d>0?"▲"+d:d<0?"▼"+-d:"— 持平"}</span>`}).join("")}</div>`;
+let lastS,run=0;
+// 三只各 1/3；10% 概率与上次相同，最多连续两次
+const pickS=()=>{let i;if(lastS===undefined)i=rnd([0,1,2]);else if(run<2&&Math.random()<.1)i=lastS;else i=rnd([0,1,2].filter(x=>x!=lastS));run=i===lastS?run+1:1;return lastS=i};
+function sellMenu(){clear();const p=P[turn];say("按今年股价卖出，每次卖 1 份：");
+p.own.forEach((a,i)=>{if(a[1]=="股票"){const g=Math.round(STOCK.find(x=>x[0]==a[0])[2]*Q[a[0]]);add(`${a[0]} 卖 ${g}（买价 ${a[2]}）`,()=>{p.cash+=g;p.own.splice(i,1);draw();sellMenu()})}});add("返回",begin,true)}
+const ART=[["纪念金币","收藏",500,0,0],["名家字画","收藏",2000,0,0],["老邮票","收藏",800,0,0],["限量手办","收藏",1200,0,0]];
+// [类别,出价倍数（相对首付）]
+const MARKET=[["房产",1.6],["房产",2.2],["生意",2]];
+const map="发薪 机会 消费 机会 机会 股市 发薪 机会 消费 机会 机会 机会 发薪 机会 市场 机会 慈善 藏展 发薪 机会 消费 机会 失业 机会".split(" ");
+let P,turn,round,timer;
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const pos=i=>i<7?[1,i+1]:i<13?[i-5,7]:i<19?[7,19-i]:[25-i,1];
+const cells=map.map((s,i)=>{const e=document.createElement("div");e.className="c";e.style.gridArea=pos(i).join("/");board.append(e);return e});
+const passive=p=>p.own.reduce((n,a)=>n+a[4]+(a[5]||0),0);
+const divi=p=>p.own.reduce((n,a)=>n+(a[5]||0),0);
+const cost=p=>p.base+p.kids*400+p.loan/20+[0,300,1200][p.love]+(p.love==2&&p.type==0?1500:0);
+const flow=p=>p.job[1]+(p.love==2?[0,1000,2500][p.type]:0)+p.own.reduce((n,a)=>n+a[4],0)-cost(p);
+function draw(){cells.forEach((c,i)=>c.innerHTML=map[i]+`<i>${P.map((p,k)=>p.at==i?ICON[k]:"").join("")}</i>`);
+$("info").innerHTML=P.map((p,k)=>`<div class="p" style="${k==turn?"border-color:var(--ink)":""}">${ICON[k]} <b>${p.name}</b>·${p.job[0]} · ${19+round}岁 · ${["单身","恋爱中","已婚"][p.love]}<br>现金 ${p.cash}<br>工资 ${p.job[1]}<br>总支出 ${cost(p)}<br><b>被动收入 ${passive(p)}</b><br>月现金流 ${flow(p)}<br>银行贷款 ${p.loan}<br><small>${p.own.map(a=>a[0]).join("、")||"暂无资产"}</small></div>`).join("")+(P.length?board2():"")}
+const say=t=>msg.textContent=t,clear=()=>btns.innerHTML="";
+function add(t,fn,alt,off){const b=document.createElement("button");b.textContent=t;b.onclick=fn;b.className=alt?"alt":"";b.disabled=!!off;btns.append(b)}
+let note="";
+function menu(){clearTimeout(timer);clear();say("20 岁，你的人生开始了。");add("开始人生",choose)}
+function choose(){const d=document.createElement("dialog");d.style.cssText="width:min(94vw,460px);max-height:90vh;overflow:auto;padding:10px;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:14px";
+d.innerHTML='<h2 style="margin:0 0 8px;text-align:center">选择你的人物</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>';
+const face={"教师":"🧑‍🏫","司机":"🚕","程序员":"🧑‍💻","医生":"🧑‍⚕️","护士":"💉","销售":"🧑‍💼"};
+JOB.forEach(j=>{const c=document.createElement("button");c.className="alt";c.style.cssText="margin:0;padding:10px 6px;background:var(--card);line-height:1.6";c.innerHTML=`<div style="font-size:36px">${face[j[0]]}</div>${j[0]}<div style="font-size:13px">难度：${j[2]<=2200?"⭐ 简单":j[2]<=3100?"⭐⭐ 普通":"⭐⭐⭐ 困难"}</div><div style="font-weight:400;font-size:13px">工资 ${j[1]}<br>支出 ${j[2]}<br>起始现金 ${j[3]}<br>发薪结余 ${j[1]-j[2]}</div>`;c.onclick=()=>{d.close();d.remove();start(j)};d.lastChild.append(c)});
+document.body.append(d);d.addEventListener("cancel",e=>e.preventDefault());d.showModal()}
+function start(j){P=[{name:"你",ai:false,job:j,base:j[2],cash:j[3],at:0,kids:0,loan:0,skip:0,two:0,pay:0,love:0,since:0,loved:false,type:null,own:[]}];turn=0;round=1;note="";Q={};quote();begin()}
+// 感情事件
+function romance(){const p=P[0];clear();draw();
+if(!p.loved&&19+round>=45&&Math.random()<.25){say("长期一个人，你患上了孤独症，需要看医生，花费 1500。");add("去看医生",()=>{p.cash-=1500;cover(p);begin()});return}
+if(p.love==0&&round>=3&&Math.random()<.25){say("你遇到了心动的人。在一起吗？每月支出 +300。");add("在一起",()=>{p.love=1;p.loved=true;p.since=round;begin()});add("保持单身",begin,true);return}
+if(p.love==1&&round-p.since>=2&&Math.random()<.4){say("对方想结婚了。婚礼花 3000，婚后家庭支出 1200。");
+add("结婚",()=>{p.cash-=3000;cover(p);p.love=2;const r=Math.random(),g=19+p.since,[x,y]=g<28?[.2,.4]:g<38?[.5,.7]:[.8,.95];p.type=r<x?0:r<y?1:2;note+="你结婚了。";begin()});add("分手",()=>{p.love=0;begin()},true);add("再等等",begin,true);return}
+begin()}
+function begin(){clear();draw();const p=P[turn];
+if(p.ai){say(`第 ${round} 轮，${p.name}行动中…`);timer=setTimeout(()=>roll(1),800);return}
+say(`${note}${19+round} 岁。`);
+if(p.skip){add("失业中，跳过",()=>{p.skip--;next()});return}
+add("掷骰子",()=>roll(1));add("卖股票",sellMenu,true,!p.own.some(a=>a[1]=="股票"));
+if(p.love==2)add("离婚",()=>{const k=p.type<2?1:0,c=k*Math.floor(Math.max(p.cash,0)/2),a=k*p.own.reduce((n,x)=>n+x[2],0)/2;clear();say(k?`离婚要分割财产：现金分走 ${c}，再按资产投入的一半补偿 ${a}。确定吗？`:"确定离婚吗？这次不用分割财产。");add("确定离婚",()=>{p.cash-=c+a;cover(p);p.love=0;p.type=null;note="你离婚了。";begin()});add("取消",begin,true)},true);if(p.two)add("掷两颗",()=>roll(2));
+add("贷款 1000（月付 50）",()=>{p.loan+=1000;p.cash+=1000;begin()},true);
+if(p.loan)add("还款 1000",()=>{p.loan-=1000;p.cash-=1000;begin()},true,p.cash<1000)}
+// 钱不够付账时自动贷款
+function cover(p){while(p.cash<0){p.loan+=1000;p.cash+=1000}}
+function roll(d){clear();const p=P[turn];
+if(p.skip){p.skip--;say(p.name+"失业中，跳过一回合");return done()}
+let n=0;for(let i=0;i<d;i++)n+=1+Math.floor(Math.random()*6);if(p.two)p.two--;
+$("die").textContent=n;let t=`${p.name}走 ${n} 步。`;
+for(let i=0;i<n;i++){p.at=(p.at+1)%24;if(map[p.at]=="发薪"){p.cash+=flow(p);t+=`发薪 ${flow(p)}。`;if(++p.pay%2==0&&divi(p)){p.cash+=divi(p);t+=`股票分红 +${divi(p)}。`}}}
+cover(p);const s=map[p.at];draw();
+if(s=="机会"){if(p.ai)return offer(t,rnd(rnd([p.cash>=10000?BIG:SMALL,STOCK,ART])));
+say(t+"选一种机会：");add("小机会",()=>offer(t,rnd(SMALL)));add("大机会",()=>offer(t,rnd(BIG)));add("股票",()=>offer(t,STOCK[pickS()]));add("收藏品",()=>offer(t,rnd(ART)));return}
+if(s=="股市"){const k=Object.keys(SWING)[pickS()];OLD[k]=Q[k];Q[k]=rnd(SWING[k]);return market(t,[k,Q[k]],0)}
+if(s=="藏展")return market(t,["收藏",0],0);
+if(s=="市场")return market(t,rnd(MARKET),0);
+if(s=="消费"){const [w,v]=rnd([["换新手机",800],["旅游",1200],["修车",600],["请客",300],["看病",900]]);
+if(!p.ai){say(t+`${w}要花 ${v}。`);add("付款",()=>{p.cash-=v;cover(p);done()});return}p.cash-=v;t+=`${w} -${v}。`}
+if(s=="生娃"&&p.love==2&&p.kids<3){say(t+"要孩子吗？每月支出 +400。");add("要",()=>{p.kids++;done()});add("暂时不要",done,true);return}
+if(s=="失业"){if(Math.random()<.4){p.cash-=cost(p);p.skip=2;t+="失业了！付一个月支出，停两回合。"}else t+="公司裁员，你保住了工作。"}
+if(s=="慈善"){const v=p.job[1]/10;const give=()=>{p.cash-=v;p.two=3};
+if(p.ai){if(p.cash>v*4){give();t+="做了慈善。"}}else{say(t+`捐 ${v}，接下来 3 回合可掷两颗骰子？`);add("捐款",()=>{give();done()},false,p.cash<v);add("不捐",done,true);return}}
+cover(p);say(t);done()}
+function offer(t,a){clear();if(a[1]=="股票"){a=[...a];a[2]=Math.round(a[2]*Q[a[0]])}
+const p=P[turn],[name,type,down,debt,f]=a;
+const info=`${name}（${type}）首付 ${down}，资产贷款 ${debt}，月现金流 +${f}${f?"":a[5]?`，每 2 次发薪分红 ${a[5]}，股价每年变动，可随时卖出`:type=="收藏"?"，藏品展可按原价 3 倍 卖出":""}。`;
+const buy=()=>{p.cash-=down;p.own.push([...a]);draw()};
+if(p.ai){if(p.cash>=down+500){buy();t+=`买下${name}。`}else t+=`放弃了${name}。`;say(t);return done()}
+say(info+(p.cash<down?"现金不够，可以贷款。":""));
+const show=()=>{clear();add("买下",()=>{buy();say("买下了"+name);done()},false,p.cash<down);
+add("贷款 1000",()=>{p.loan+=1000;p.cash+=1000;draw();show()},true);add("放弃",done,true)};show()}
+// 市场：所有持有同类资产的人都能卖
+function market(t,m,k){clear();const [type,x]=m;
+for(;k<P.length;k++){const p=P[k],i=p.own.findIndex(a=>a[1]==type||a[0]==type);if(i<0)continue;const a=p.own[i],g=x?Math.round((a[1]=="股票"?STOCK.find(y=>y[0]==a[0])[2]:a[2])*x):a[2]*3;
+const sell=()=>{p.cash+=g;p.own.splice(i,1);draw()};
+if(p.ai){if(!x||(a[1]=="股票"?x>=1.2:x>1&&!(a[4]&&x<2)))sell();continue}
+say(`${t}市场行情：有人出 ${g} 收购${p.name}的${a[0]}（当初投 ${a[2]}，月现金流 ${a[4]}）`);
+add("卖出",()=>{sell();market(t,m,k+1)});add("保留",()=>market(t,m,k+1),true);return}
+say(t+(x?`${type}行情 ${x} 倍，交易结束。`:"藏品展：收藏品可按原价 3 倍 卖出，交易结束。"));done()}
+function done(){clear();draw();if(P[turn].ai)timer=setTimeout(next,1800);else add("结束回合",next)}
+function summary(p,free){const age=19+round,title=!free?"继续打拼的追梦人":age<=35?"财富天才":age<=48?"理财高手":"大器晚成";
+const d=document.createElement("dialog");d.style.cssText="width:min(90vw,380px);text-align:center;background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:16px;line-height:1.9";
+d.innerHTML=`<h2 style="margin:0">人生总结</h2><div style="font-size:24px;font-weight:700">「${title}」</div>${p.job[0]} · ${free?age+" 岁实现财务自由":"60 岁退休"}<br>${["单身","恋爱中","已婚"][p.love]}<br>现金 ${p.cash}<br>被动收入 ${passive(p)} / 总支出 ${cost(p)}<br>资产：${p.own.map(a=>a[0]).join("、")||"无"}<br><button onclick="this.closest('dialog').remove()">关闭</button>`;
+document.body.append(d);d.showModal()}
+function next(){clear();const p=P[0];
+const free=passive(p)>cost(p);
+if(free||round>=40){draw();say(`${free?19+round+" 岁，你实现了财务自由！":"60 岁退休，还没实现财务自由。"} ${["单身","恋爱中","已婚"][p.love]}，现金 ${p.cash}，被动收入 ${passive(p)}。`);add("重新来过",menu);summary(p,free);return}
+const it=Math.round(p.cash*.005);p.cash+=it;note=it?`利息 +${it}。`:"";if(p.love==2&&p.type&&Math.random()<.3){const b=p.type==2?2000:800;p.cash+=b;note+=`伴侣帮了你一把 +${b}。`}round++;quote();romance()}
+P=[];turn=0;draw();menu();$("rules").showModal();
+</script>
+</body>
+</html>
